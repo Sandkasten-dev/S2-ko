@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Schichtung von Seen – Interaktive Wiederholung</title>
+<style>
+  :root {
+    --bg: #f4f6f8;
+    --card: #ffffff;
+    --primary: #1f3864;
+    --primary-light: #2f5496;
+    --accent: #c97b3d;
+    --success: #2c6e49;
+    --error: #b85042;
+    --text: #1a2233;
+    --muted: #5c6f87;
+    --border: #d6dce4;
+    --epi: #6fa3d0;
+    --meta: #2f7da6;
+    --hypo: #103a55;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    padding: 24px 16px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: clamp(1.4rem, 2.5vw, 2rem);
+    color: var(--primary);
+    margin-bottom: 4px;
+  }
+  .subtitle { color: var(--muted); margin-bottom: 20px; font-size: 0.95rem; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 1px 4px rgba(0,0,0,.05);
+  }
+  h2 {
+    color: var(--primary);
+    font-size: 1.15rem;
+    margin-bottom: 12px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid var(--accent);
+  }
+  .lake-container {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+    gap: 24px;
+    align-items: stretch;
+  }
+  @media (max-width: 700px) { .lake-container { grid-template-columns: 1fr; } }
+
+  /* See-Querschnitt */
+  .lake {
+    position: relative;
+    border: 2px solid var(--primary);
+    border-top: none;
+    height: 380px;
+    border-radius: 0 0 24px 24px;
+    overflow: hidden;
+  }
+  .zone {
+    position: absolute;
+    left: 0; right: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    color: white;
+    font-weight: 600;
+    text-shadow: 0 1px 2px rgba(0,0,0,.4);
+    cursor: pointer;
+    transition: filter .15s;
+  }
+  .zone:hover { filter: brightness(1.1); }
+  .zone.epi  { top: 0;     height: 28%; background: var(--epi); }
+  .zone.meta { top: 28%;   height: 22%; background: var(--meta); }
+  .zone.hypo { top: 50%;   height: 50%; background: var(--hypo); }
+  .zone.selected { outline: 3px solid var(--accent); outline-offset: -3px; }
+
+  .zone-label { font-size: 1rem; }
+  .zone-temp { margin-left: auto; font-size: 0.85rem; opacity: .85; }
+
+  /* Drop-zones */
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    min-height: 60px;
+    margin-top: 10px;
+    background: rgba(255,255,255,.06);
+    transition: background .15s, border-color .15s;
+  }
+  .dropzone.over { background: rgba(255,224,160,.3); border-color: var(--accent); }
+
+  /* Begriff-Karten zum Ziehen */
+  .terms { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .term {
+    background: var(--card);
+    border: 1px solid var(--primary-light);
+    border-radius: 16px;
+    padding: 6px 12px;
+    cursor: grab;
+    user-select: none;
+    font-size: 0.9rem;
+    transition: transform .1s, box-shadow .1s;
+  }
+  .term:active { cursor: grabbing; }
+  .term:hover { box-shadow: 0 2px 6px rgba(0,0,0,.1); transform: translateY(-1px); }
+  .term.placed { background: #e8f4ea; border-color: var(--success); color: var(--success); cursor: default; }
+  .term.wrong  { background: #fde8e6; border-color: var(--error); color: var(--error); animation: shake .3s; }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+  /* Drop-Containers im Lake */
+  .zone-content {
+    background: rgba(255,255,255,.92);
+    color: var(--text);
+    border-radius: 4px;
+    padding: 4px 8px;
+    margin-top: 4px;
+    font-size: 0.78rem;
+    line-height: 1.3;
+    width: 100%;
+    text-align: left;
+    font-weight: 400;
+    text-shadow: none;
+  }
+
+  /* Buttons */
+  button {
+    background: var(--primary);
+    color: white;
+    border: none;
+    border-radius: 4px;
+    padding: 8px 16px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 500;
+    transition: background .15s;
+  }
+  button:hover { background: var(--primary-light); }
+  button.secondary { background: var(--muted); }
+  button.secondary:hover { background: #485568; }
+
+  .actions { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .score {
+    margin-left: auto;
+    font-weight: 600;
+    color: var(--success);
+    padding: 8px 12px;
+    background: #e8f4ea;
+    border-radius: 4px;
+    font-size: 0.9rem;
+  }
+  .score.partial { color: var(--accent); background: #fdf3e3; }
+
+  /* Quiz */
+  .quiz-item { margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .quiz-item:last-child { border-bottom: none; }
+  .quiz-q { font-weight: 600; margin-bottom: 8px; }
+  .quiz-options { display: flex; flex-direction: column; gap: 6px; }
+  .quiz-option {
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 8px 12px;
+    cursor: pointer;
+    background: var(--card);
+    transition: background .15s, border-color .15s;
+    font-size: 0.92rem;
+  }
+  .quiz-option:hover { background: #f0f4f9; }
+  .quiz-option.correct { background: #e8f4ea; border-color: var(--success); color: var(--success); font-weight: 600; }
+  .quiz-option.wrong { background: #fde8e6; border-color: var(--error); color: var(--error); }
+  .quiz-option.locked { cursor: default; }
+  .feedback {
+    margin-top: 8px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    background: #f0f4f9;
+    border-left: 3px solid var(--primary);
+    font-size: 0.88rem;
+    color: var(--muted);
+    display: none;
+  }
+  .feedback.show { display: block; }
+
+  details {
+    background: #f0f4f9;
+    border-radius: 4px;
+    padding: 10px 14px;
+    margin-top: 12px;
+    border-left: 3px solid var(--accent);
+  }
+  details summary { font-weight: 600; cursor: pointer; color: var(--primary); }
+  details[open] summary { margin-bottom: 8px; }
+  details p { font-size: 0.9rem; margin-top: 4px; }
+
+  .legend { display: flex; gap: 16px; font-size: 0.82rem; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+  .legend-dot { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+</style>
+</head>
+<body>
+
+<h1>Schichtung von Seen – interaktive Wiederholung</h1>
+<p class="subtitle">Station für die Klausurvorbereitung · S2 Ökologie · ca. 15 Minuten</p>
+
+<!-- ========== TEIL 1: Drag-and-Drop Zuordnung ========== -->
+<section class="card">
+  <h2>1. Zonen des Sees im Sommer – ordne die Eigenschaften zu</h2>
+  <p style="color: var(--muted); font-size: 0.9rem; margin-bottom: 12px;">
+    Ziehe jede Eigenschaft (Karte oben) in die passende Zone des Sees (rechts).
+    Mehrere Eigenschaften pro Zone sind möglich.
+  </p>
+
+  <div class="terms" id="terms">
+    <div class="term" draggable="true" data-zone="epi">warm (18–22 °C)</div>
+    <div class="term" draggable="true" data-zone="epi">viel Licht, Photosynthese</div>
+    <div class="term" draggable="true" data-zone="epi">durch Wind durchmischt</div>
+    <div class="term" draggable="true" data-zone="epi">hoher O₂-Gehalt (≥ 9 mg/L)</div>
+    <div class="term" draggable="true" data-zone="meta">Temperatursprungschicht</div>
+    <div class="term" draggable="true" data-zone="meta">Übergangszone, Dichteunterschied</div>
+    <div class="term" draggable="true" data-zone="hypo">kalt (4–7 °C)</div>
+    <div class="term" draggable="true" data-zone="hypo">kein Licht, keine Photosynthese</div>
+    <div class="term" draggable="true" data-zone="hypo">Sauerstoffabnahme durch Zersetzung</div>
+    <div class="term" draggable="true" data-zone="hypo">im Sommer von der Oberfläche isoliert</div>
+  </div>
+
+  <div class="lake-container">
+    <div>
+      <div style="text-align:center; padding: 6px 0; background: #ddebf7; border: 2px solid var(--primary); border-bottom: none; font-size: 0.85rem; color: var(--muted);">↑ Sonne · Wind ↑</div>
+      <div class="lake">
+        <div class="zone epi" data-zone="epi">
+          <div style="display:flex; flex-direction:column; width:100%;">
+            <span class="zone-label">Epilimnion</span>
+            <div class="dropzone" id="drop-epi" data-zone="epi"></div>
+          </div>
+        </div>
+        <div class="zone meta" data-zone="meta">
+          <div style="display:flex; flex-direction:column; width:100%;">
+            <span class="zone-label">Metalimnion (Sprungschicht)</span>
+            <div class="dropzone" id="drop-meta" data-zone="meta"></div>
+          </div>
+        </div>
+        <div class="zone hypo" data-zone="hypo">
+          <div style="display:flex; flex-direction:column; width:100%;">
+            <span class="zone-label">Hypolimnion</span>
+            <div class="dropzone" id="drop-hypo" data-zone="hypo"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <h3 style="font-size: 1rem; color: var(--primary); margin-bottom: 8px;">Hintergrund</h3>
+      <p style="font-size: 0.92rem; margin-bottom: 8px;">
+        Wasser hat seine maximale Dichte bei <strong>4 °C</strong>. Im Sommer erwärmt die Sonne nur die obersten Meter, das wärmere
+        (leichtere) Wasser kann sich nicht mit dem kalten (dichteren) Tiefenwasser mischen. So entsteht eine stabile
+        <strong>Sommerstagnation</strong> mit drei Zonen.
+      </p>
+      <p style="font-size: 0.92rem; margin-bottom: 8px;">
+        Im <strong>Frühjahr und Herbst</strong> haben Oberflächen- und Tiefenwasser nahezu die gleiche Temperatur (~4 °C) –
+        Dichteunterschiede verschwinden, der Wind kann den See vollständig durchmischen
+        (<strong>Vollzirkulation</strong>). Erst dann gelangt sauerstoffreiches Wasser ins Hypolimnion.
+      </p>
+      <div class="legend">
+        <span><span class="legend-dot" style="background: var(--epi);"></span>Epilimnion</span>
+        <span><span class="legend-dot" style="background: var(--meta);"></span>Metalimnion</span>
+        <span><span class="legend-dot" style="background: var(--hypo);"></span>Hypolimnion</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button onclick="resetDrag()">Zurücksetzen</button>
+    <div class="score" id="dragScore">0 / 10</div>
+  </div>
+</section>
+
+<!-- ========== TEIL 2: Quiz ========== -->
+<section class="card">
+  <h2>2. Quiz zur Schichtung und ihrer Bedeutung</h2>
+
+  <div class="quiz-item" data-correct="1">
+    <div class="quiz-q">a) Wann findet die Vollzirkulation in einem dimiktischen See statt?</div>
+    <div class="quiz-options">
+      <div class="quiz-option" data-i="0">Nur im Sommer, wenn der Wind stark genug ist.</div>
+      <div class="quiz-option" data-i="1">Im Frühjahr und Herbst, wenn die Wassersäule nahezu gleiche Temperatur hat.</div>
+      <div class="quiz-option" data-i="2">Im Winter unter der Eisdecke.</div>
+    </div>
+    <div class="feedback">Richtig: Im Frühjahr und Herbst nähern sich Oberflächen- und Tiefenwasser der 4-°C-Dichtegrenze – Dichteunterschiede sind minimal, und der Wind kann den ganzen See durchmischen.</div>
+  </div>
+
+  <div class="quiz-item" data-correct="2">
+    <div class="quiz-q">b) Warum nimmt der Sauerstoff im Hypolimnion eines eutrophen Sees im Sommer stark ab?</div>
+    <div class="quiz-options">
+      <div class="quiz-option" data-i="0">Weil das Wasser dort zu kalt ist, um Sauerstoff zu lösen.</div>
+      <div class="quiz-option" data-i="1">Weil die Pflanzen im Hypolimnion keine Photosynthese betreiben können.</div>
+      <div class="quiz-option" data-i="2">Weil abgestorbene Algen aus dem Epilimnion absinken und beim bakteriellen Abbau O₂ verbrauchen – Nachschub fehlt wegen der Schichtung.</div>
+    </div>
+    <div class="feedback">Richtig: Die Eutrophierung steigert die Produktion im Epilimnion. Tote Algen sinken ins Hypolimnion. Die Zersetzung verbraucht dort O₂. Weil im Sommer keine Vollzirkulation stattfindet, gelangt kein neuer Sauerstoff in die Tiefe.</div>
+  </div>
+
+  <div class="quiz-item" data-correct="0">
+    <div class="quiz-q">c) Was beschreibt der Begriff „anoxische Tiefenzone" zutreffend?</div>
+    <div class="quiz-options">
+      <div class="quiz-option" data-i="0">Eine Zone praktisch ohne gelösten Sauerstoff – höhere Tiere können dort nicht überleben.</div>
+      <div class="quiz-option" data-i="1">Eine Zone mit besonders hohem Sauerstoffgehalt.</div>
+      <div class="quiz-option" data-i="2">Eine Zone, in der die Photosynthese ihren Höhepunkt erreicht.</div>
+    </div>
+    <div class="feedback">Richtig: „An-oxisch" = ohne Sauerstoff. In der Ostsee umfasst dieser Bereich aktuell ca. 70 000 km² – das ist relevant für die Klausuraufgabe 1b.</div>
+  </div>
+
+  <div class="quiz-item" data-correct="1">
+    <div class="quiz-q">d) Welche Eigenschaft des Wassers macht die Wintereisdecke möglich – und schützt das Hypolimnion?</div>
+    <div class="quiz-options">
+      <div class="quiz-option" data-i="0">Wasser hat seine maximale Dichte bei 0 °C.</div>
+      <div class="quiz-option" data-i="1">Wasser hat seine maximale Dichte bei 4 °C – Eis (0 °C) ist leichter und schwimmt obenauf.</div>
+      <div class="quiz-option" data-i="2">Wasser hat seine maximale Dichte bei 10 °C.</div>
+    </div>
+    <div class="feedback">Richtig: Diese Dichteanomalie ist der zentrale physikalische Grund für die Schichtung – Eis isoliert obenauf, darunter bleibt das Tiefenwasser bei ~4 °C konstant und ermöglicht die Überwinterung von Fischen.</div>
+  </div>
+
+  <div class="actions">
+    <button onclick="resetQuiz()">Quiz zurücksetzen</button>
+    <div class="score" id="quizScore">0 / 4</div>
+  </div>
+</section>
+
+<!-- ========== TEIL 3: Anwendung Ostsee ========== -->
+<section class="card">
+  <h2>3. Anwendung – Bezug zur Klausur (Ostsee)</h2>
+  <p style="margin-bottom: 10px; font-size: 0.92rem;">
+    Die Ostsee ist eigentlich ein Brackwassermeer mit Halokline – aber das Prinzip ist ähnlich:
+    eine warme, sauerstoffreiche Oberflächenschicht über einem kühlen, sauerstoffarmen Tiefenwasserkörper.
+  </p>
+  <details>
+    <summary>Warum entstehen in der Ostsee besonders große Todeszonen?</summary>
+    <p>Die Ostsee ist flach (Ø ~55 m), schwach durchmischt (kaum Gezeiten, enger Wasseraustausch durch Skagerrak) und stark vom Nährstoffeintrag aus 14 Anrainerstaaten belastet. Die Halokline bei ca. 60–80 m wirkt wie eine starre Trennschicht, die den Sauerstoffaustausch fast vollständig blockiert. Zusätzlich wirkt der Klimawandel: höhere Wassertemperaturen senken die O₂-Löslichkeit und verstärken die Schichtungsstabilität. So entstanden seit 2010 dauerhaft ca. 70 000 km² sauerstofffreier Bodenzonen.</p>
+  </details>
+  <details>
+    <summary>Was bedeutet das für Aufgabe 1b der Klausur?</summary>
+    <p>Die Wirkungskette „Düngung → Algenblüte → Absinken → bakterielle Zersetzung → O₂-Verbrauch → Todeszone" funktioniert genau über die Schichtung: Solange die Sommerstagnation besteht, wird der verbrauchte Sauerstoff nicht ersetzt. Wenn ihr in der Klausur argumentiert, lohnt ein Satz zur Schichtung – damit ist die kausale Brücke zwischen Algenwachstum oben und Sauerstoffmangel unten geschlossen.</p>
+  </details>
+</section>
+
+<script>
+  // === DRAG-AND-DROP ===
+  let placed = 0;
+  const TOTAL_TERMS = 10;
+
+  document.querySelectorAll('.term').forEach(t => {
+    t.addEventListener('dragstart', e => {
+      e.dataTransfer.setData('text/plain', e.target.dataset.zone);
+      e.dataTransfer.setData('term', e.target.textContent);
+      e.target.dataset.dragging = 'true';
+    });
+    t.addEventListener('dragend', e => { delete e.target.dataset.dragging; });
+  });
+
+  document.querySelectorAll('.dropzone').forEach(z => {
+    z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('over'); });
+    z.addEventListener('dragleave', e => z.classList.remove('over'));
+    z.addEventListener('drop', e => {
+      e.preventDefault();
+      z.classList.remove('over');
+      const expectedZone = e.dataTransfer.getData('text/plain');
+      const termText = e.dataTransfer.getData('term');
+      const sourceEl = document.querySelector('.term[data-dragging="true"]');
+      if (!sourceEl) return;
+
+      if (expectedZone === z.dataset.zone) {
+        // korrekt
+        const tag = document.createElement('div');
+        tag.className = 'zone-content';
+        tag.textContent = '✓ ' + termText;
+        z.appendChild(tag);
+        sourceEl.classList.add('placed');
+        sourceEl.draggable = false;
+        placed++;
+        updateDragScore();
+      } else {
+        sourceEl.classList.add('wrong');
+        setTimeout(() => sourceEl.classList.remove('wrong'), 600);
+      }
+    });
+  });
+
+  function updateDragScore() {
+    const el = document.getElementById('dragScore');
+    el.textContent = placed + ' / ' + TOTAL_TERMS;
+    if (placed === TOTAL_TERMS) {
+      el.textContent = '🎉 Alle ' + TOTAL_TERMS + ' korrekt!';
+      el.classList.remove('partial');
+    } else if (placed > 0) {
+      el.classList.add('partial');
+    }
+  }
+
+  function resetDrag() {
+    document.querySelectorAll('.term').forEach(t => {
+      t.classList.remove('placed', 'wrong');
+      t.draggable = true;
+    });
+    document.querySelectorAll('.zone-content').forEach(c => c.remove());
+    placed = 0;
+    updateDragScore();
+  }
+
+  // === QUIZ ===
+  let quizCorrect = 0;
+  const TOTAL_QUIZ = document.querySelectorAll('.quiz-item').length;
+
+  document.querySelectorAll('.quiz-item').forEach(item => {
+    const correct = parseInt(item.dataset.correct);
+    item.querySelectorAll('.quiz-option').forEach(opt => {
+      opt.addEventListener('click', () => {
+        if (item.dataset.answered === 'true') return;
+        item.dataset.answered = 'true';
+        const picked = parseInt(opt.dataset.i);
+        item.querySelectorAll('.quiz-option').forEach(o => {
+          o.classList.add('locked');
+          if (parseInt(o.dataset.i) === correct) o.classList.add('correct');
+          else if (parseInt(o.dataset.i) === picked) o.classList.add('wrong');
+        });
+        item.querySelector('.feedback').classList.add('show');
+        if (picked === correct) {
+          quizCorrect++;
+          updateQuizScore();
+        } else {
+          updateQuizScore();
+        }
+      });
+    });
+  });
+
+  function updateQuizScore() {
+    const el = document.getElementById('quizScore');
+    el.textContent = quizCorrect + ' / ' + TOTAL_QUIZ;
+    if (quizCorrect === TOTAL_QUIZ) el.textContent = '🎉 Alle ' + TOTAL_QUIZ + ' richtig!';
+    else if (quizCorrect > 0) el.classList.add('partial');
+  }
+
+  function resetQuiz() {
+    quizCorrect = 0;
+    document.querySelectorAll('.quiz-item').forEach(item => {
+      delete item.dataset.answered;
+      item.querySelectorAll('.quiz-option').forEach(o => o.classList.remove('locked', 'correct', 'wrong'));
+      item.querySelector('.feedback').classList.remove('show');
+    });
+    document.getElementById('quizScore').textContent = '0 / ' + TOTAL_QUIZ;
+    document.getElementById('quizScore').classList.remove('partial');
+  }
+</script>
+
+</body>
+</html>
